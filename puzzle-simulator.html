@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Puzzle Simulator — 3x3, 2x2, 4x4, Pyraminx, Megaminx, Square-1, Clock</title>
-<meta name="claude:search" content="Interactive 3D twisty puzzle simulator with a 3x3, 2x2 and 4x4 cube, Pyraminx, Megaminx, Square-1 and Rubik's Clock. Drag pieces to turn layers, use move buttons or type notation, and generate competition-style scrambles. Dark interface with a 3D puzzle beside a control panel; works with touch.">
+<title>Puzzle Simulator — 3x3, 2x2, 4x4, 5x5, Pyraminx, Megaminx, Square-1, Clock</title>
+<meta name="claude:search" content="Interactive 3D twisty puzzle simulator with a 2x2, 3x3, 4x4 and 5x5 cube, Pyraminx, Megaminx, Square-1 and Rubik's Clock. Drag pieces to turn layers, use move buttons or type notation, and generate competition-style scrambles. Dark interface with a 3D puzzle beside a control panel; works with touch.">
 <style>
   :root{--bg:#14161b;--panel:#1d2027;--line:#2c313b;--text:#e8eaef;--dim:#9aa1ad;--acc:#4f8cff;--ok:#3ecf8e;--bad:#ff6b6b}
   *{box-sizing:border-box}
@@ -50,6 +50,7 @@
   <button class="tab" data-p="cube3">3x3</button>
   <button class="tab" data-p="cube2">2x2</button>
   <button class="tab" data-p="cube4">4x4</button>
+  <button class="tab" data-p="cube5">5x5</button>
   <button class="tab" data-p="pyra">Pyraminx</button>
   <button class="tab" data-p="mega">Megaminx</button>
   <button class="tab" data-p="sq1">Square-1</button>
@@ -147,7 +148,7 @@ class Puzzle3D {
 class Cube extends Puzzle3D {
   constructor(n){
     super(); this.n = n; const off = (n-1)/2; this.thr = off-0.5;
-    this.cam = n===4 ? [6.0,5.1,7.8] : n===3 ? [4.6,3.9,6.0] : [3.4,2.9,4.5];
+    this.cam = n===5 ? [7.4,6.3,9.6] : n===4 ? [6.0,5.1,7.8] : n===3 ? [4.6,3.9,6.0] : [3.4,2.9,4.5];
     const body = new RoundedBoxGeometry(0.97,0.97,0.97,3,0.09), st = roundedSquare(0.84,0.13);
     const faces = [[1,0,0,C.R],[-1,0,0,C.O],[0,1,0,C.W],[0,-1,0,C.Y],[0,0,1,C.G],[0,0,-1,C.B]];
     for (let x=0;x<n;x++) for (let y=0;y<n;y++) for (let z=0;z<n;z++){
@@ -175,7 +176,7 @@ class Cube extends Puzzle3D {
       axis = ax(a); dir = d; const lim = wide ? thr-1 : thr;
       filter = c => side*c[a] > lim;
     } else if ('MES'.includes(f)){
-      if (this.n !== 3) return {error:'No slice moves on a 2x2'};
+      if (this.n % 2 === 0) return {error:'No middle slice on an even cube — use wide moves'};
       const [a,d] = {M:['x',1],E:['y',1],S:['z',-1]}[f]; axis = ax(a); dir = d; filter = c => Math.abs(c[a]) < 0.5;
     } else { const [a,d] = {x:['x',-1],y:['y',-1],z:['z',-1]}[f]; axis = ax(a); dir = d; filter = () => true; }
     return [{axis, angle: dir*amt*90*DEG, filter}];
@@ -183,8 +184,8 @@ class Cube extends Puzzle3D {
   invert(t){ return t.endsWith("2'") ? t.slice(0,-1) : t.endsWith('2') ? t : t.endsWith("'") ? t.slice(0,-1) : t+"'"; }
   snap(p){ const m = new THREE.Matrix4().makeRotationFromQuaternion(p.quaternion); const e = m.elements; for (let i=0;i<16;i++) e[i] = Math.round(e[i]); p.quaternion.setFromRotationMatrix(m); }
   scramble(){
-    const len = {2:11,3:20,4:40}[this.n];
-    const faces = this.n===2 ? ['R','U','F'] : this.n===3 ? ['R','L','U','D','F','B'] : ['R','L','U','D','F','B','Rw','Uw','Fw'];
+    const len = {2:11,3:20,4:40,5:60}[this.n];
+    const faces = this.n===2 ? ['R','U','F'] : this.n===3 ? ['R','L','U','D','F','B'] : this.n===4 ? ['R','L','U','D','F','B','Rw','Uw','Fw'] : ['R','L','U','D','F','B','Rw','Lw','Uw','Dw','Fw','Bw'];
     const axisOf = {R:0,L:0,U:1,D:1,F:2,B:2}, out = [], base = []; let guard = 0;
     while (out.length < len && guard++ < 5000){
       const f = faces[rnd(faces.length)], k = base.length, a = axisOf[f[0]];
@@ -473,6 +474,7 @@ function clockScramble(){
 const HELP = {
   cube3: `<b>Notation:</b> <code>R L U D F B</code> turn that face clockwise (as if looking straight at it). <code>'</code> = counter-clockwise, <code>2</code> = half turn. <code>r</code>/<code>Rw</code> = two layers, <code>M E S</code> = middle slices, <code>x y z</code> = whole-cube rotations.<br><b>Mouse / touch:</b> drag a piece to turn its layer; drag the background to look around; scroll or pinch to zoom.<br><b>Keyboard:</b> press the letter (Shift = prime).<br>Colors: white top, green front (standard scheme).`,
   cube4: `<b>Notation:</b> <code>R L U D F B</code> turn the outer layer clockwise (looking at that face). <code>Rw</code> (or <code>r</code>) = the outer two layers together. <code>'</code> = counter-clockwise, <code>2</code> = half turn. <code>x y z</code> rotate the whole cube. Scrambles are WCA-style (40 moves with R/U/F wide turns).<br><b>Mouse / touch:</b> drag an outer piece to turn the outer layer; drag an inner piece to turn two layers (wide). Drag the background to look around.<br><b>Keyboard:</b> letter = outer turn, Shift = prime.`,
+  cube5: `<b>Notation:</b> <code>R L U D F B</code> turn the outer layer clockwise (looking at that face). <code>Rw</code> (or <code>r</code>) = the outer two layers together. <code>M E S</code> = the very middle slice. <code>'</code> = counter-clockwise, <code>2</code> = half turn. <code>x y z</code> rotate the whole cube. Scrambles are WCA-style (60 moves, including wide turns).<br><b>Mouse / touch:</b> drag an outer piece to turn the outer layer, a second-layer piece to turn two layers (wide), a middle piece to turn the middle slice. Drag the background to look around; scroll or pinch to zoom.<br><b>Keyboard:</b> letter = outer turn, Shift = prime; M E S for slices.`,
   mega: `<b>Faces:</b> <code>U</code> top (white), <code>F</code> front (green), <code>R</code> right, <code>L</code> left, <code>BR</code> <code>BL</code> back-right/left, <code>DR</code> <code>DL</code> <code>DBR</code> <code>DBL</code> lower faces, <code>B</code> lower back, <code>D</code> bottom. A face turn is 1/5 turn (72°) clockwise looking at it; <code>'</code> = counter-clockwise, <code>2</code> = 2/5.<br><b>WCA scramble notation:</b> <code>R++</code> turns everything except the left part 2/5 clockwise (seen from the right); <code>D++</code> turns everything except the top layer 2/5 clockwise (seen from below); <code>--</code> is the other way; <code>U</code> / <code>U'</code> turn the top.<br><b>Mouse / touch:</b> drag a piece to turn a face; drag the background to look around.`,
   cube2: `<b>Notation:</b> <code>R L U D F B</code> clockwise looking at that face; <code>'</code> counter-clockwise; <code>2</code> half turn. <code>x y z</code> rotate the whole cube. WCA 2x2 scrambles use only R, U, F.<br><b>Mouse / touch:</b> drag a piece to turn its layer; drag the background to look around.<br><b>Keyboard:</b> press the letter (Shift = prime).`,
   pyra: `<b>Notation:</b> <code>U L R B</code> turn the big corner layer (tip + center + 3 edges) 120° clockwise, looking at that corner from outside. <code>u l r b</code> turn just the tip. <code>'</code> = counter-clockwise.<br>Held with green facing you and yellow on the bottom (WCA orientation).<br><b>Mouse / touch:</b> drag a piece to turn its layer (drag a tip to turn just the tip); drag the background to look around.<br><b>Keyboard:</b> U L R B (Shift = prime).`,
@@ -482,6 +484,7 @@ const HELP = {
 const BUTTONS = {
   cube3: {cols:6, list:"R R' R2 L L' L2 U U' U2 D D' D2 F F' F2 B B' B2 M M' E E' S S' x x' y y' z z'".split(' ')},
   cube4: {cols:6, list:"R R' R2 L L' L2 U U' U2 D D' D2 F F' F2 B B' B2 Rw Rw' Rw2 Lw Lw' Lw2 Uw Uw' Uw2 Dw Dw' Dw2 Fw Fw' Fw2 Bw Bw' Bw2 x x' y y' z z'".split(' ')},
+  cube5: {cols:6, list:"R R' R2 L L' L2 U U' U2 D D' D2 F F' F2 B B' B2 Rw Rw' Rw2 Lw Lw' Lw2 Uw Uw' Uw2 Dw Dw' Dw2 Fw Fw' Fw2 Bw Bw' Bw2 M M' E E' S S' x x' y y' z z'".split(' ')},
   mega: {cols:4, list:"U U' F F' R R' L L' BR BR' BL BL' DR DR' DL DL' DBR DBR' DBL DBL' B B' D D' R++ R-- D++ D--".split(' ')},
   cube2: {cols:6, list:"R R' R2 L L' L2 U U' U2 D D' D2 F F' F2 B B' B2 x x' y y' z z'".split(' ')},
   pyra: {cols:4, list:"U L R B U' L' R' B' u l r b u' l' r' b'".split(' ')},
@@ -494,7 +497,7 @@ let scrambled = false;
 const msPerQuarter = () => 520 - 48*(+$('#speed').value);
 
 function getPuzzle(id){
-  if (!puzzles[id]) puzzles[id] = id==='cube3' ? new Cube(3) : id==='cube2' ? new Cube(2) : id==='cube4' ? new Cube(4) : id==='mega' ? new Megaminx() : id==='pyra' ? new Pyraminx() : new Square1();
+  if (!puzzles[id]) puzzles[id] = id==='cube3' ? new Cube(3) : id==='cube2' ? new Cube(2) : id==='cube4' ? new Cube(4) : id==='cube5' ? new Cube(5) : id==='mega' ? new Megaminx() : id==='pyra' ? new Pyraminx() : new Square1();
   return puzzles[id];
 }
 function select(id){
@@ -593,7 +596,7 @@ $('#bRun').onclick = run; $('#algIn').onkeydown = e => { if (e.key==='Enter') ru
 addEventListener('keydown', e => {
   if (e.target.tagName === 'INPUT' || e.metaKey || e.ctrlKey || e.altKey) return;
   const k = e.key.toLowerCase(), p = e.shiftKey ? "'" : '';
-  if ((curId==='cube3' && 'rludfbmesxyz'.includes(k)) || ((curId==='cube2'||curId==='cube4') && 'rludfbxyz'.includes(k))){
+  if ((curId==='cube3' && 'rludfbmesxyz'.includes(k)) || ((curId==='cube2'||curId==='cube4') && 'rludfbxyz'.includes(k)) || (curId==='cube5' && 'rludfbmesxyz'.includes(k))){
     enqueue([('xyz'.includes(k) ? k : k.toUpperCase()) + p]); e.preventDefault();
   } else if (curId==='pyra' && 'ulrb'.includes(k)){ enqueue([k.toUpperCase()+p]); e.preventDefault(); }
   else if (curId==='sq1' && e.key==='/'){ enqueue(['/']); e.preventDefault(); }
@@ -639,7 +642,7 @@ cv.addEventListener('pointermove', e => {
   const d = new THREE.Vector2(e.clientX-drag.x, e.clientY-drag.y);
   if (d.length() < 14) return;
   drag.done = true; d.normalize();
-  const toks = curId==='cube3' ? 'R L U D F B M E S'.split(' ') : curId==='cube2' ? 'R L U D F B'.split(' ') : curId==='cube4' ? 'R L U D F B Rw Lw Uw Dw Fw Bw'.split(' ') : curId==='mega' ? cur.names.slice()
+  const toks = curId==='cube3' ? 'R L U D F B M E S'.split(' ') : curId==='cube2' ? 'R L U D F B'.split(' ') : curId==='cube4' ? 'R L U D F B Rw Lw Uw Dw Fw Bw'.split(' ') : curId==='cube5' ? 'R L U D F B Rw Lw Uw Dw Fw Bw M E S'.split(' ') : curId==='mega' ? cur.names.slice()
     : (drag.piece.userData.center.length() > 0.55*cur.R ? 'u l r b' : 'U L R B').split(' ');
   const c = cur.wc(drag.piece); let best = null;
   for (const t of toks){
