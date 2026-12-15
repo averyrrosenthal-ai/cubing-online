@@ -1,0 +1,685 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Puzzle Simulator — 3x3, 2x2, 4x4, Pyraminx, Megaminx, Square-1, Clock</title>
+<meta name="claude:search" content="Interactive 3D twisty puzzle simulator with a 3x3, 2x2 and 4x4 cube, Pyraminx, Megaminx, Square-1 and Rubik's Clock. Drag pieces to turn layers, use move buttons or type notation, and generate competition-style scrambles. Dark interface with a 3D puzzle beside a control panel; works with touch.">
+<style>
+  :root{--bg:#14161b;--panel:#1d2027;--line:#2c313b;--text:#e8eaef;--dim:#9aa1ad;--acc:#4f8cff;--ok:#3ecf8e;--bad:#ff6b6b}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font:15px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;height:100vh;height:100dvh;display:flex;flex-direction:column;-webkit-tap-highlight-color:transparent}
+  button{touch-action:manipulation}
+  header{display:flex;gap:6px;padding:10px 14px;border-bottom:1px solid var(--line);flex-wrap:wrap;align-items:center}
+  header h1{font-size:16px;margin:0 14px 0 0;font-weight:650}
+  .tab{background:transparent;border:1px solid var(--line);color:var(--text);padding:7px 14px;border-radius:8px;cursor:pointer;font-size:14px}
+  .tab.on{background:var(--acc);border-color:var(--acc)}
+  main{flex:1;display:grid;grid-template-columns:1fr 380px;min-height:0}
+  #stage{position:relative;min-height:0}
+  #stage canvas{display:block;width:100%;height:100%;outline:none;touch-action:none;-webkit-user-select:none;user-select:none}
+  #clockView{position:absolute;inset:0;display:none;overflow:auto;align-items:center;justify-content:center;gap:24px;flex-wrap:wrap;padding:20px}
+  #clockView .face{text-align:center}
+  #clockView .face h3{margin:0 0 6px;font-size:14px;color:var(--dim);font-weight:500}
+  #clockView svg{width:min(40vw,360px);height:auto}
+  #banner{position:absolute;top:14px;left:50%;transform:translateX(-50%);padding:8px 16px;border-radius:8px;background:#000a;font-weight:600;display:none;pointer-events:none;white-space:nowrap}
+  #ticker{position:absolute;bottom:12px;left:12px;right:12px;text-align:center;font:600 18px ui-monospace,Menlo,monospace;color:var(--dim);pointer-events:none;overflow:hidden;white-space:nowrap}
+  #ticker .cur{color:#fff;background:var(--acc);border-radius:4px;padding:0 4px}
+  #ticker .done{color:#5a606b}
+  aside{border-left:1px solid var(--line);background:var(--panel);padding:14px;overflow:auto;display:flex;flex-direction:column;gap:14px}
+  .row{display:flex;gap:6px;flex-wrap:wrap}
+  .btn{background:#2a2f39;border:1px solid #363c48;color:var(--text);border-radius:7px;padding:7px 10px;cursor:pointer;font:600 14px ui-monospace,Menlo,monospace;min-width:44px;min-height:40px}
+  .btn:hover{background:#343a46}
+  .btn.main{background:var(--acc);border-color:var(--acc);font-family:inherit}
+  .btn.wide{flex:1;font-family:inherit}
+  .grid{display:grid;gap:5px}
+  label.small,.small{font-size:12px;color:var(--dim)}
+  input[type=text]{width:100%;background:#12141a;border:1px solid var(--line);color:var(--text);padding:8px;border-radius:7px;font:16px ui-monospace,Menlo,monospace}
+  .scr{font:13px ui-monospace,Menlo,monospace;background:#12141a;border:1px solid var(--line);border-radius:7px;padding:8px;min-height:36px;word-break:break-word;white-space:pre-line}
+  .help{font-size:13px;color:var(--dim)}
+  .help b{color:var(--text)}
+  .help code{background:#12141a;padding:1px 4px;border-radius:4px;color:#fff}
+  h4{margin:0 0 6px;font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--dim)}
+  #err{color:var(--bad);font-size:13px;min-height:16px}
+  @media (max-width:900px){body{height:auto;min-height:100dvh}main{display:block}#stage{height:62vh;height:62dvh}aside{border-left:0;border-top:1px solid var(--line)}header{overflow-x:auto;flex-wrap:nowrap}header h1{display:none}.tab{flex:none}#clockView{align-items:flex-start}#stage.clk{height:auto}#stage.clk #clockView{position:static}#clockView svg{width:min(88vw,330px)}}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+</head>
+<body>
+<header>
+  <h1>Puzzle Simulator</h1>
+  <button class="tab" data-p="cube3">3x3</button>
+  <button class="tab" data-p="cube2">2x2</button>
+  <button class="tab" data-p="cube4">4x4</button>
+  <button class="tab" data-p="pyra">Pyraminx</button>
+  <button class="tab" data-p="mega">Megaminx</button>
+  <button class="tab" data-p="sq1">Square-1</button>
+  <button class="tab" data-p="clock">Clock</button>
+</header>
+<main>
+  <div id="stage">
+    <div id="clockView">
+      <div class="face"><h3>Front (facing you)</h3><div id="clkF"></div></div>
+      <div class="face"><h3>Back (as seen from behind)</h3><div id="clkB"></div></div>
+    </div>
+    <div id="banner"></div>
+    <div id="ticker"></div>
+  </div>
+  <aside>
+    <div class="row">
+      <button class="btn main wide" id="bScr">Scramble</button>
+      <button class="btn wide" id="bReset">Reset</button>
+      <button class="btn wide" id="bUndo">Undo</button>
+    </div>
+    <div><h4>Scramble</h4><div class="scr" id="scrText">—</div></div>
+    <div><h4>Moves</h4><div id="moveBtns" class="grid"></div></div>
+    <div>
+      <h4>Type moves / algorithm</h4>
+      <div class="row" style="flex-wrap:nowrap"><input type="text" id="algIn" placeholder="e.g. R U R' U'"><button class="btn main" id="bRun">Run</button></div>
+      <div id="err"></div>
+    </div>
+    <div><label class="small">Turn speed</label><input type="range" id="speed" min="1" max="10" value="5" style="width:100%"></div>
+    <div class="help" id="help"></div>
+  </aside>
+</main>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
+
+const $ = s => document.querySelector(s);
+const DEG = Math.PI/180;
+const C = {W:0xffffff, Y:0xffd500, G:0x009b48, B:0x0046ad, R:0xb71234, O:0xff5800};
+const bodyMat = new THREE.MeshStandardMaterial({color:0x101010, roughness:0.6});
+const matCache = {};
+const stickerMat = c => matCache[c] || (matCache[c] = new THREE.MeshStandardMaterial({color:c, roughness:0.35, side:THREE.DoubleSide}));
+const rnd = n => Math.floor(Math.random()*n);
+const mod12 = a => ((a%12)+12)%12;
+
+/* ---------------- renderer ---------------- */
+const stage = $('#stage');
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+stage.prepend(renderer.domElement);
+const camera = new THREE.PerspectiveCamera(35,1,0.1,100);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enablePan = false; controls.enableDamping = true; controls.minDistance = 4; controls.maxDistance = 20;
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x14161b);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x444455, 1.6));
+const dl = new THREE.DirectionalLight(0xffffff, 1.4); dl.position.set(5,8,6); scene.add(dl);
+const dl2 = new THREE.DirectionalLight(0xffffff, 0.5); dl2.position.set(-6,-3,-5); scene.add(dl2);
+function resize(){ const r = stage.getBoundingClientRect(); renderer.setSize(r.width, r.height, false); camera.aspect = r.width/r.height; camera.zoom = Math.min(1, camera.aspect*1.15); camera.updateProjectionMatrix(); }
+addEventListener('resize', resize);
+
+/* ---------------- geometry helpers ---------------- */
+function polyGeo(pts){ // convex planar polygon (Vector3[]) -> triangle fan
+  const g = new THREE.BufferGeometry(); const a = [];
+  for (let i=1;i<pts.length-1;i++) a.push(...pts[0].toArray(), ...pts[i].toArray(), ...pts[i+1].toArray());
+  g.setAttribute('position', new THREE.Float32BufferAttribute(a,3)); g.computeVertexNormals(); return g;
+}
+function shrink(pts, f){ const c = pts.reduce((s,p)=>s.add(p), new THREE.Vector3()).divideScalar(pts.length); return pts.map(p=>p.clone().sub(c).multiplyScalar(f).add(c)); }
+function roundedSquare(s, r){ const h=s/2, sh=new THREE.Shape(); sh.moveTo(-h+r,-h); sh.lineTo(h-r,-h); sh.quadraticCurveTo(h,-h,h,-h+r); sh.lineTo(h,h-r); sh.quadraticCurveTo(h,h,h-r,h); sh.lineTo(-h+r,h); sh.quadraticCurveTo(-h,h,-h,h-r); sh.lineTo(-h,-h+r); sh.quadraticCurveTo(-h,-h,-h+r,-h); return new THREE.ShapeGeometry(sh); }
+
+/* ---------------- base puzzle ---------------- */
+class Puzzle3D {
+  constructor(){ this.root = new THREE.Group(); this.pieces = []; this.stickers = []; }
+  piece(center){ const g = new THREE.Group(); g.userData.center = center.clone(); this.root.add(g); this.pieces.push(g); return g; }
+  sticker(piece, geo, color, normal){ const m = new THREE.Mesh(geo, stickerMat(color)); m.userData = {color, n: normal.clone().normalize()}; piece.add(m); this.stickers.push(m); return m; }
+  wc(p){ return p.userData.center.clone().applyQuaternion(p.quaternion); }
+  snap(p){ p.quaternion.normalize(); }
+  solved(){
+    const groups = new Map();
+    for (const s of this.stickers){
+      const n = s.userData.n.clone().applyQuaternion(s.parent.quaternion);
+      if (this.axisOnly && Math.max(Math.abs(n.x),Math.abs(n.y),Math.abs(n.z)) < 0.999) return false;
+      const k = n.toArray().map(v=>Math.round(v*50)).join(',');
+      if (!groups.has(k)) groups.set(k, s.userData.color); else if (groups.get(k) !== s.userData.color) return false;
+    }
+    return true;
+  }
+  onApplied(){}
+  reset(){ for (const p of this.pieces) p.quaternion.identity(); }
+}
+
+/* ---------------- NxN cube ---------------- */
+class Cube extends Puzzle3D {
+  constructor(n){
+    super(); this.n = n; const off = (n-1)/2; this.thr = off-0.5;
+    this.cam = n===4 ? [6.0,5.1,7.8] : n===3 ? [4.6,3.9,6.0] : [3.4,2.9,4.5];
+    const body = new RoundedBoxGeometry(0.97,0.97,0.97,3,0.09), st = roundedSquare(0.84,0.13);
+    const faces = [[1,0,0,C.R],[-1,0,0,C.O],[0,1,0,C.W],[0,-1,0,C.Y],[0,0,1,C.G],[0,0,-1,C.B]];
+    for (let x=0;x<n;x++) for (let y=0;y<n;y++) for (let z=0;z<n;z++){
+      const p = new THREE.Vector3(x-off,y-off,z-off);
+      if (Math.max(Math.abs(p.x),Math.abs(p.y),Math.abs(p.z)) < off-0.01) continue;
+      const g = this.piece(p); const b = new THREE.Mesh(body, bodyMat); b.position.copy(p); g.add(b);
+      for (const [fx,fy,fz,col] of faces){
+        const nrm = new THREE.Vector3(fx,fy,fz);
+        if (Math.abs(p.dot(nrm) - off) > 0.01) continue;
+        const m = this.sticker(g, st, col, nrm);
+        m.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1), nrm);
+        m.position.copy(p).addScaledVector(nrm, 0.488);
+      }
+    }
+  }
+  parse(s){ return s.replace(/[()\[\]]/g,' ').match(/([RLUDFBrludfbMESxyz]w?)(2'|2|’|'|)/g) || []; }
+  resolve(t){
+    const m = t.match(/^([RLUDFBrludfbMESxyz])(w?)(2'|2|'|’|)$/); if (!m) return {error:'Unknown move '+t};
+    let [ , f, w, suf] = m; const amt = suf==='' ? 1 : suf==='2' ? 2 : suf==="2'" ? -2 : -1;
+    const FACE = {R:['x',1,-1],L:['x',-1,1],U:['y',1,-1],D:['y',-1,1],F:['z',1,-1],B:['z',-1,1]};
+    const ax = a => new THREE.Vector3(a==='x'?1:0, a==='y'?1:0, a==='z'?1:0);
+    let axis, dir, filter; const thr = this.thr;
+    if (FACE[f.toUpperCase()]){
+      const wide = w || f !== f.toUpperCase(); const [a, side, d] = FACE[f.toUpperCase()];
+      axis = ax(a); dir = d; const lim = wide ? thr-1 : thr;
+      filter = c => side*c[a] > lim;
+    } else if ('MES'.includes(f)){
+      if (this.n !== 3) return {error:'No slice moves on a 2x2'};
+      const [a,d] = {M:['x',1],E:['y',1],S:['z',-1]}[f]; axis = ax(a); dir = d; filter = c => Math.abs(c[a]) < 0.5;
+    } else { const [a,d] = {x:['x',-1],y:['y',-1],z:['z',-1]}[f]; axis = ax(a); dir = d; filter = () => true; }
+    return [{axis, angle: dir*amt*90*DEG, filter}];
+  }
+  invert(t){ return t.endsWith("2'") ? t.slice(0,-1) : t.endsWith('2') ? t : t.endsWith("'") ? t.slice(0,-1) : t+"'"; }
+  snap(p){ const m = new THREE.Matrix4().makeRotationFromQuaternion(p.quaternion); const e = m.elements; for (let i=0;i<16;i++) e[i] = Math.round(e[i]); p.quaternion.setFromRotationMatrix(m); }
+  scramble(){
+    const len = {2:11,3:20,4:40}[this.n];
+    const faces = this.n===2 ? ['R','U','F'] : this.n===3 ? ['R','L','U','D','F','B'] : ['R','L','U','D','F','B','Rw','Uw','Fw'];
+    const axisOf = {R:0,L:0,U:1,D:1,F:2,B:2}, out = [], base = []; let guard = 0;
+    while (out.length < len && guard++ < 5000){
+      const f = faces[rnd(faces.length)], k = base.length, a = axisOf[f[0]];
+      if (k && base[k-1] === f) continue;
+      if (k>1 && axisOf[base[k-1][0]] === a && axisOf[base[k-2][0]] === a) continue;
+      if (k && axisOf[base[k-1][0]] === a && base.slice(-2).includes(f)) continue;
+      base.push(f); out.push(f + ['',"'",'2'][rnd(3)]);
+    }
+    return out.join(' ');
+  }
+}
+
+/* ---------------- Pyraminx ---------------- */
+class Pyraminx extends Puzzle3D {
+  constructor(){
+    super(); this.cam = [0, 1.4, 6.4];
+    const R = 1.75, r = R*Math.sqrt(8)/3;
+    // vertices: U, L, R, B ; faces opposite: D(yellow), R face(blue), L face(red), F(green)
+    this.V = [new THREE.Vector3(0,R,0), new THREE.Vector3(-r*Math.sqrt(3)/2,-R/3,r/2), new THREE.Vector3(r*Math.sqrt(3)/2,-R/3,r/2), new THREE.Vector3(0,-R/3,-r)];
+    this.R = R; const faceCol = [C.Y, C.B, C.R, C.G];
+    const P = b => new THREE.Vector3().addScaledVector(this.V[0],b[0]/3).addScaledVector(this.V[1],b[1]/3).addScaledVector(this.V[2],b[2]/3).addScaledVector(this.V[3],b[3]/3);
+    const e = m => [0,1,2,3].map(i=>i===m?1:0), add = (...v) => v.reduce((s,x)=>s.map((a,i)=>a+x[i]));
+    const solids = [];
+    for (let m=0;m<4;m++) for (let n=m;n<4;n++){ const base = add(e(m), e(n)); solids.push([0,1,2,3].map(k=>add(base,e(k)))); }
+    for (let m=0;m<4;m++){ const o = [0,1,2,3].filter(i=>i!==m); const vs = o.map(n=>add(e(m),e(m),e(n)));
+      for (let i=0;i<3;i++) for (let j=i+1;j<3;j++) vs.push(add(e(m),e(o[i]),e(o[j]))); solids.push(vs); }
+    for (const bs of solids){
+      const pts = bs.map(P), cen = pts.reduce((s,p)=>s.add(p), new THREE.Vector3()).divideScalar(pts.length);
+      const g = this.piece(cen);
+      g.add(new THREE.Mesh(new ConvexGeometry(shrink(pts,0.965)), bodyMat));
+      for (let f=0;f<4;f++){
+        const tri = bs.filter(b=>b[f]===0).map(P); if (tri.length !== 3) continue;
+        const nrm = this.V[f].clone().negate().normalize();
+        const t = shrink(shrink(tri,0.965),0.84).map(p=>p.addScaledVector(nrm,0.006));
+        this.sticker(g, polyGeo(t), faceCol[f], nrm);
+      }
+    }
+    this.axes = this.V.map(v=>v.clone().normalize());
+  }
+  parse(s){ return s.match(/[ULRBulrb](2'|2|'|’|)/g) || []; }
+  resolve(t){
+    const m = t.match(/^([ULRBulrb])(2'|2|'|’|)$/); if (!m) return {error:'Unknown move '+t};
+    const i = 'ULRB'.indexOf(m[1].toUpperCase()), tip = m[1] !== m[1].toUpperCase();
+    const amt = m[2]==='' ? 1 : m[2]==='2' ? 2 : m[2]==="2'" ? -2 : -1;
+    const a = this.axes[i], lim = (tip ? 0.5 : 0.05)*this.R;
+    return [{axis:a, angle:-120*DEG*amt, filter: c => c.dot(a) > lim}];
+  }
+  invert(t){ return Cube.prototype.invert(t); }
+  scramble(){
+    const out = []; let last = '';
+    while (out.length < 11){ const f = 'ULRB'[rnd(4)]; if (f===last) continue; last = f; out.push(f + (rnd(2)?"'":'')); }
+    for (const t of 'ulrb'){ const k = rnd(3); if (k) out.push(t + (k===2?"'":'')); }
+    return out.join(' ');
+  }
+}
+
+
+/* ---------------- Megaminx ---------------- */
+function clipPoly(poly, n, d, keepBelow){ // keep n·x <= d (or >= d)
+  const out = [], f = p => keepBelow ? d - n.dot(p) : n.dot(p) - d;
+  for (let i=0;i<poly.length;i++){
+    const a = poly[i], b = poly[(i+1)%poly.length], fa = f(a), fb = f(b);
+    if (fa >= 0) out.push(a);
+    if ((fa >= 0) !== (fb >= 0)) out.push(a.clone().lerp(b, fa/(fa-fb)));
+  }
+  return out;
+}
+class Megaminx extends Puzzle3D {
+  constructor(){
+    super(); this.cam = [0, 4.6, 7.4];
+    const RI = 1.6, th = Math.atan(2), names = ['U','F','R','BR','BL','L','DR','DBR','B','DBL','DL','D'];
+    const nv = (pol, az) => new THREE.Vector3(Math.sin(pol)*Math.sin(az*DEG), Math.cos(pol), Math.sin(pol)*Math.cos(az*DEG));
+    const N = [new THREE.Vector3(0,1,0)];
+    for (const az of [0,72,144,-144,-72]) N.push(nv(th, az));          // F R BR BL L
+    for (const az of [36,108,180,-108,-36]) N.push(nv(Math.PI-th, az)); // DR DBR B DBL DL
+    N.push(new THREE.Vector3(0,-1,0));
+    // colors: white top, green front, red right; opposite faces are the pastel/light versions
+    const col = {U:0xffffff, F:0x00873e, R:0xd0021b, BR:0x1d4ed8, BL:0xffd500, L:0x7b2fbe,
+                 D:0x9b9b9b, B:0x8fe36b, DBL:0xff8a1f, DL:0x6ec6ff, DR:0xf5e6b3, DBR:0xff8cc6};
+    this.N = N; this.names = names;
+    const adj = i => N.map((m,j)=>j).filter(j => Math.abs(N[i].dot(N[j]) - 1/Math.sqrt(5)) < 1e-6);
+    // face polygons
+    const faces = N.map((n,i) => {
+      const nb = adj(i), u = new THREE.Vector3(1,0,0).cross(n); if (u.length() < 0.1) u.set(0,0,1).cross(n); u.normalize();
+      const w = n.clone().cross(u);
+      nb.sort((a,b) => Math.atan2(N[a].dot(w), N[a].dot(u)) - Math.atan2(N[b].dot(w), N[b].dot(u)));
+      const verts = nb.map((g,k) => { const h = nb[(k+1)%5];
+        const M = new THREE.Matrix3().set(n.x,n.y,n.z, N[g].x,N[g].y,N[g].z, N[h].x,N[h].y,N[h].z).invert();
+        return new THREE.Vector3(RI,RI,RI).applyMatrix3(M); });
+      return {nb, verts};
+    });
+    // cut depth: cut lines sit ~31% of the way from each edge to the face center
+    const f0 = faces[0], g0 = f0.nb[0];
+    const e0 = f0.verts.filter(v => Math.abs(N[g0].dot(v) - RI) < 1e-6), mid = e0[0].clone().add(e0[1]).multiplyScalar(0.5);
+    const cen0 = N[0].clone().multiplyScalar(RI);
+    const DC = N[g0].dot(mid.clone().lerp(cen0, 0.31));
+    const pieces = new Map();
+    N.forEach((n,i) => {
+      const {nb, verts} = faces[i];
+      const regions = [[]];
+      nb.forEach((g,k) => regions.push([g]));
+      nb.forEach((g,k) => regions.push([g, nb[(k+1)%5]]));
+      for (const reg of regions){
+        let poly = verts.map(v=>v.clone());
+        for (const g of nb) poly = clipPoly(poly, N[g], DC, !reg.includes(g));
+        if (poly.length < 3) continue;
+        const key = [i, ...reg].sort((a,b)=>a-b).join('-');
+        if (!pieces.has(key)) pieces.set(key, []);
+        pieces.get(key).push({face:i, poly});
+      }
+    });
+    for (const [, sts] of pieces){
+      const all = sts.flatMap(s => s.poly), cen = all.reduce((a,p)=>a.add(p), new THREE.Vector3()).divideScalar(all.length);
+      const g = this.piece(cen);
+      const hullPts = []; for (const s of sts){ const sp = shrink(s.poly, 0.97); for (const p of sp){ hullPts.push(p.clone(), p.clone().multiplyScalar(0.62)); } }
+      g.add(new THREE.Mesh(new ConvexGeometry(hullPts), bodyMat));
+      for (const s of sts){ const n = N[s.face]; this.sticker(g, polyGeo(shrink(shrink(s.poly,0.97),0.86).map(p=>p.addScaledVector(n,0.006))), col[names[s.face]], n); }
+    }
+    const core = new THREE.Mesh(new THREE.SphereGeometry(DC*0.98, 32, 16), bodyMat); this.root.add(core);
+    // layer threshold from the solved puzzle
+    let inMin = Infinity, outMax = -Infinity;
+    for (const p of this.pieces){ const d = p.userData.center.dot(N[0]); const isIn = p.children.some(m => m.userData.n && m.userData.n.dot(N[0]) > 0.99); if (isIn) inMin = Math.min(inMin, d); else outMax = Math.max(outMax, d); }
+    this.thr = (inMin + outMax)/2;
+  }
+  parse(s){ return s.match(/(DBR|DBL|BR|BL|DR|DL|U|F|R|L|B|D)(\+\+|--|2'|2|'|’)?/g) || []; }
+  resolve(t){
+    const m = t.match(/^(DBR|DBL|BR|BL|DR|DL|U|F|R|L|B|D)(\+\+|--|2'|2|'|’)?$/); if (!m) return {error:'Unknown move '+t};
+    const i = this.names.indexOf(m[1]), n = this.N[i], suf = m[2] || '', thr = this.thr;
+    if (suf === '++' || suf === '--'){
+      if (m[1] !== 'R' && m[1] !== 'D') return {error:'Only R and D take ++ / --'};
+      // R++ / D++: everything except the layer opposite R (or D) turns 2/5 clockwise
+      return [{axis:n, angle:(suf==='++'?-1:1)*144*DEG, filter: c => c.dot(n) > -thr}];
+    }
+    const amt = suf==='' ? 1 : suf==='2' ? 2 : suf==="2'" ? -2 : -1;
+    return [{axis:n, angle:-72*DEG*amt, filter: c => c.dot(n) > thr}];
+  }
+  invert(t){ return t.endsWith('++') ? t.slice(0,-2)+'--' : t.endsWith('--') ? t.slice(0,-2)+'++' : Cube.prototype.invert(t); }
+  scramble(){
+    const lines = [];
+    for (let l=0;l<7;l++){ const mv = []; let lastD = '++';
+      for (let k=0;k<5;k++){ mv.push('R'+(rnd(2)?'++':'--')); lastD = rnd(2)?'++':'--'; mv.push('D'+lastD); }
+      mv.push(lastD==='++' ? 'U' : "U'"); lines.push(mv.join(' ')); }
+    return lines.join('\n');
+  }
+}
+
+/* ---------------- Square-1 ---------------- */
+// Slot i covers angles 30i±15°, measured clockwise from the front looking down on the top.
+// Slice runs between slots 0|1 and 6|7; right half = slots 7..11,0. Matches WCA notation:
+// (x,y): top x/12 clockwise (seen from above), bottom y/12 clockwise (seen from below); "/" = right half 180°.
+const SQ1_SOLVED = () => { const t=[0,1,1,2,3,3,4,5,5,6,7,7]; return {t:t.slice(), b:t.map(v=>v+8), m:0}; };
+function sq1Apply(s, tok){
+  if (tok === '/'){
+    for (const L of [s.t,s.b]) if (L[0]===L[1] || L[6]===L[7]) return false;
+    const nt = s.t.slice(), nb = s.b.slice();
+    for (let k=0;k<6;k++){ const i = mod12(7+k), j = mod12(7-i); nt[i] = s.b[j]; nb[i] = s.t[j]; }
+    s.t = nt; s.b = nb; s.m ^= 1; return true;
+  }
+  const [x,y] = tok.slice(1,-1).split(',').map(Number), nt = [], nb = [];
+  for (let i=0;i<12;i++){ nt[mod12(i+x)] = s.t[i]; nb[mod12(i-y)] = s.b[i]; }
+  s.t = nt; s.b = nb; return true;
+}
+class Square1 extends Puzzle3D {
+  constructor(){
+    super(); this.cam = [3.6,3.2,5.0]; this.axisOnly = true; this.state = SQ1_SOLVED();
+    const dir = th => new THREE.Vector2(-Math.sin(th*DEG), Math.cos(th*DEG));
+    this.n = new THREE.Vector3(dir(285).x, 0, dir(285).y);
+    const t15 = Math.tan(15*DEG);
+    const edgePoly = [[0,0],[t15,1],[-t15,1]], cornPoly = [[0,0],[-t15,1],[-1,1],[-1,t15]];
+    const sideCol = v => Math.abs(v.x) > Math.abs(v.y) ? (v.x>0?C.R:C.O) : (v.y>0?C.G:C.B);
+    const rot = (pts, k) => pts.map(([x,z]) => { const a = -90*k*DEG, c=Math.cos(a), s=Math.sin(a); return [x*c + z*s, -x*s + z*c]; });
+    const make = (poly, y0, y1, capCol, capUp) => {
+      const v2 = poly.map(([x,z]) => new THREE.Vector3(x,0,z));
+      const cen2 = shrink(v2,1)[0]; const c = v2.reduce((s,p)=>s.add(p), new THREE.Vector3()).divideScalar(v2.length);
+      const sh = v2.map(p => p.clone().sub(c).multiplyScalar(0.965).add(c));
+      const g = this.piece(new THREE.Vector3(c.x, (y0+y1)/2, c.z));
+      const pts = []; for (const p of sh){ pts.push(new THREE.Vector3(p.x,y0,p.z), new THREE.Vector3(p.x,y1,p.z)); }
+      g.add(new THREE.Mesh(new ConvexGeometry(pts), bodyMat));
+      if (capCol !== null){
+        const yy = capUp ? y1+0.004 : y0-0.004;
+        this.sticker(g, polyGeo(shrink(sh.map(p=>new THREE.Vector3(p.x,yy,p.z)),0.84)), capCol, new THREE.Vector3(0,capUp?1:-1,0));
+      }
+      for (let i=0;i<v2.length;i++){
+        const a = v2[i], b = v2[(i+1)%v2.length];
+        const onX = Math.abs(Math.abs(a.x)-1)<1e-6 && Math.abs(a.x-b.x)<1e-6, onZ = Math.abs(Math.abs(a.z)-1)<1e-6 && Math.abs(a.z-b.z)<1e-6;
+        if (!onX && !onZ) continue;
+        const nrm = onX ? new THREE.Vector3(Math.sign(a.x),0,0) : new THREE.Vector3(0,0,Math.sign(a.z));
+        const A = sh[i], B = sh[(i+1)%v2.length], d = B.clone().sub(A), L = d.length(); d.normalize();
+        const m = Math.min(0.07, L*0.12), A2 = A.clone().addScaledVector(d,m), B2 = B.clone().addScaledVector(d,-m);
+        const off = nrm.clone().multiplyScalar(0.004), ym = 0.06;
+        const quad = [new THREE.Vector3(A2.x,y0+ym,A2.z), new THREE.Vector3(B2.x,y0+ym,B2.z), new THREE.Vector3(B2.x,y1-ym,B2.z), new THREE.Vector3(A2.x,y1-ym,A2.z)].map(p=>p.add(off));
+        this.sticker(g, polyGeo(quad), sideCol(new THREE.Vector2(nrm.x, nrm.z)), nrm);
+      }
+    };
+    const T0=0.29, T1=1, M=0.26;
+    for (let k=0;k<4;k++){
+      make(rot(edgePoly,k), T0, T1, C.W, true); make(rot(cornPoly,k), T0, T1, C.W, true);
+      make(rot(edgePoly,k), -T1, -T0, C.Y, false); make(rot(cornPoly,k), -T1, -T0, C.Y, false);
+    }
+    make([[-t15,1],[1,1],[1,-1],[t15,-1]], -M, M, null);
+    make([[t15,-1],[-1,-1],[-1,1],[-t15,1]], -M, M, null);
+  }
+  parse(s){ const r = []; const re = /\(\s*(-?\d+)\s*,\s*(-?\d+)\s*\)|\//g; let m; while ((m = re.exec(s))) r.push(m[0]==='/' ? '/' : `(${+m[1]},${+m[2]})`); return r; }
+  resolve(t){
+    if (t === '/'){
+      const s = this.state; for (const L of [s.t,s.b]) if (L[0]===L[1] || L[6]===L[7]) return {error:'Can\'t slice: a corner is blocking the slice line. Turn a layer first.'};
+      const n = this.n; return [{axis:n, angle:Math.PI, filter: c => c.dot(n) > 0.05}];
+    }
+    const [x,y] = t.slice(1,-1).split(',').map(Number);
+    const Y = new THREE.Vector3(0,1,0);
+    return [{axis:Y, angle:-x*30*DEG, filter:c=>c.y>0.4}, {axis:Y, angle:y*30*DEG, filter:c=>c.y<-0.4}];
+  }
+  onApplied(t){ sq1Apply(this.state, t); }
+  invert(t){ if (t==='/') return '/'; const [x,y] = t.slice(1,-1).split(',').map(Number); return `(${-x},${-y})`; }
+  reset(){ super.reset(); this.state = SQ1_SOLVED(); }
+  scramble(){
+    const s = SQ1_SOLVED(), out = [];
+    for (let k=0;k<12;k++){
+      for (let tries=0; tries<200; tries++){
+        const x = rnd(12)-5, y = rnd(12)-5; if (x===0 && y===0) continue;
+        const c = {t:s.t.slice(), b:s.b.slice(), m:s.m}; sq1Apply(c, `(${x},${y})`);
+        if (sq1Apply(c,'/')){ Object.assign(s,c); out.push(`(${x},${y})/`); break; }
+      }
+    }
+    return out.join(' ');
+  }
+}
+
+/* ---------------- Rubik's Clock ---------------- */
+const PIN_CORNER = [0,2,6,8], BLOCK = [[0,1,3,4],[1,2,4,5],[3,4,6,7],[4,5,7,8]];
+const MIRROR = i => Math.floor(i/3)*3 + (2 - i%3), MPIN = [1,0,3,2];
+const PINSETS = {UL:[0],UR:[1],DL:[2],DR:[3],U:[0,1],D:[2,3],L:[0,2],R:[1,3],ALL:[0,1,2,3]};
+for (const k of ['UL','UR','DL','DR']) PINSETS[k.toLowerCase()] = [0,1,2,3].filter(i=>i!==PINSETS[k][0]);
+const clock = { f:Array(9).fill(0), b:Array(9).fill(0), pins:[false,false,false,false], df:Array(9).fill(0), db:Array(9).fill(0) };
+function clockTurn(p, k){ // turn the wheel at front corner p by k hours clockwise (seen from front)
+  const par = [...Array(18).keys()], find = x => par[x]===x ? x : (par[x] = find(par[x])), uni = (a,b) => { par[find(a)] = find(b); };
+  for (const c of PIN_CORNER) uni(c, 9+MIRROR(c));
+  for (let q=0;q<4;q++){ const blk = clock.pins[q] ? BLOCK[q] : BLOCK[q].map(i=>9+MIRROR(i)); for (const x of blk) uni(blk[0], x); }
+  const root = find(PIN_CORNER[p]);
+  for (let i=0;i<18;i++) if (find(i)===root){ if (i<9){ clock.f[i] = mod12(clock.f[i]+k); clock.df[i] += 30*k; } else { clock.b[i-9] = mod12(clock.b[i-9]-k); clock.db[i-9] -= 30*k; } }
+}
+function clockFlip(){
+  [clock.f, clock.b] = [clock.b, clock.f]; [clock.df, clock.db] = [clock.db, clock.df];
+  const np = []; for (let q=0;q<4;q++) np[MPIN[q]] = !clock.pins[q]; clock.pins = np;
+}
+function clockMove(tok){
+  if (tok === 'y2' || tok === 'x2'){ clockFlip(); return true; }
+  const m = tok.match(/^(UR|DR|DL|UL|ur|dr|dl|ul|U|R|D|L|ALL)(\d)([+-])$/); if (!m) return false;
+  const set = PINSETS[m[1]]; clock.pins = [0,1,2,3].map(i=>set.includes(i));
+  clockTurn(set[0], (m[3]==='+'?1:-1)*(+m[2])); return true;
+}
+function clockSVG(face){
+  const NS = 'http://www.w3.org/2000/svg', front = face==='f';
+  const bodyC = front ? '#1f3f8f' : '#d9dde5', dialC = front ? '#f4f4f4' : '#1f3f8f', handC = front ? '#111' : '#fff', tickC = front ? '#888' : '#8ea4d6';
+  let s = `<svg viewBox="0 0 340 340" xmlns="${NS}"><rect x="10" y="10" width="320" height="320" rx="150" fill="${bodyC}"/>`;
+  const wheelPos = [[40,40],[300,40],[40,300],[300,300]];
+  wheelPos.forEach(([x,y],q)=>{ s += `<circle cx="${x}" cy="${y}" r="30" fill="#666" stroke="#333" stroke-width="3"/>
+    <g class="wb" data-face="${face}" data-q="${q}" data-k="-1" style="cursor:pointer"><circle cx="${x-15}" cy="${y}" r="15" fill="#222" stroke="#555"/><text x="${x-15}" y="${y+6}" fill="#fff" font-size="17" text-anchor="middle">↺</text></g>
+    <g class="wb" data-face="${face}" data-q="${q}" data-k="1" style="cursor:pointer"><circle cx="${x+15}" cy="${y}" r="15" fill="#222" stroke="#555"/><text x="${x+15}" y="${y+6}" fill="#fff" font-size="17" text-anchor="middle">↻</text></g>`; });
+  for (let i=0;i<9;i++){
+    const cx = 90 + (i%3)*80, cy = 90 + Math.floor(i/3)*80;
+    s += `<circle cx="${cx}" cy="${cy}" r="32" fill="${dialC}"/>`;
+    for (let h=0;h<12;h++){ const a = h*30*DEG, r1 = h===0?22:26; s += `<line x1="${cx+Math.sin(a)*r1}" y1="${cy-Math.cos(a)*r1}" x2="${cx+Math.sin(a)*30}" y2="${cy-Math.cos(a)*30}" stroke="${h===0?'#e33':tickC}" stroke-width="${h===0?3:1.5}"/>`; }
+    s += `<g class="hand" id="h${face}${i}" style="transform-origin:${cx}px ${cy}px;transition:transform .25s ease"><polygon points="${cx-5},${cy} ${cx},${cy-25} ${cx+5},${cy}" fill="${handC}"/><circle cx="${cx}" cy="${cy}" r="5" fill="${handC}"/></g>`;
+  }
+  [[130,130],[210,130],[130,210],[210,210]].forEach(([x,y],q)=>{ s += `<circle class="pin" id="p${face}${q}" data-face="${face}" data-q="${q}" cx="${x}" cy="${y}" r="11" style="cursor:pointer" stroke="#000" stroke-width="2"/>`; });
+  return s + '</svg>';
+}
+function clockRender(anim=true){
+  for (const face of ['f','b']) for (let i=0;i<9;i++){
+    const h = document.getElementById('h'+face+i); h.style.transition = anim ? 'transform .25s ease' : 'none';
+    h.style.transform = `rotate(${(face==='f'?clock.df:clock.db)[i]}deg)`;
+  }
+  for (let q=0;q<4;q++){
+    const up = clock.pins[q]; document.getElementById('pf'+q).setAttribute('fill', up ? '#ffd23f' : '#333');
+    document.getElementById('pb'+q).setAttribute('fill', !clock.pins[MPIN[q]] ? '#ffd23f' : '#333');
+  }
+}
+const clockSolved = () => clock.f.every(v=>v===0) && clock.b.every(v=>v===0);
+function clockScramble(){
+  const a = () => { const v = rnd(12)-5; return Math.abs(v) + (v<0?'-':'+'); };
+  return ['UR','DR','DL','UL','U','R','D','L','ALL'].map(k=>k+a()).join(' ') + ' y2 ' + ['U','R','D','L','ALL'].map(k=>k+a()).join(' ');
+}
+
+/* ---------------- app ---------------- */
+const HELP = {
+  cube3: `<b>Notation:</b> <code>R L U D F B</code> turn that face clockwise (as if looking straight at it). <code>'</code> = counter-clockwise, <code>2</code> = half turn. <code>r</code>/<code>Rw</code> = two layers, <code>M E S</code> = middle slices, <code>x y z</code> = whole-cube rotations.<br><b>Mouse / touch:</b> drag a piece to turn its layer; drag the background to look around; scroll or pinch to zoom.<br><b>Keyboard:</b> press the letter (Shift = prime).<br>Colors: white top, green front (standard scheme).`,
+  cube4: `<b>Notation:</b> <code>R L U D F B</code> turn the outer layer clockwise (looking at that face). <code>Rw</code> (or <code>r</code>) = the outer two layers together. <code>'</code> = counter-clockwise, <code>2</code> = half turn. <code>x y z</code> rotate the whole cube. Scrambles are WCA-style (40 moves with R/U/F wide turns).<br><b>Mouse / touch:</b> drag an outer piece to turn the outer layer; drag an inner piece to turn two layers (wide). Drag the background to look around.<br><b>Keyboard:</b> letter = outer turn, Shift = prime.`,
+  mega: `<b>Faces:</b> <code>U</code> top (white), <code>F</code> front (green), <code>R</code> right, <code>L</code> left, <code>BR</code> <code>BL</code> back-right/left, <code>DR</code> <code>DL</code> <code>DBR</code> <code>DBL</code> lower faces, <code>B</code> lower back, <code>D</code> bottom. A face turn is 1/5 turn (72°) clockwise looking at it; <code>'</code> = counter-clockwise, <code>2</code> = 2/5.<br><b>WCA scramble notation:</b> <code>R++</code> turns everything except the left part 2/5 clockwise (seen from the right); <code>D++</code> turns everything except the top layer 2/5 clockwise (seen from below); <code>--</code> is the other way; <code>U</code> / <code>U'</code> turn the top.<br><b>Mouse / touch:</b> drag a piece to turn a face; drag the background to look around.`,
+  cube2: `<b>Notation:</b> <code>R L U D F B</code> clockwise looking at that face; <code>'</code> counter-clockwise; <code>2</code> half turn. <code>x y z</code> rotate the whole cube. WCA 2x2 scrambles use only R, U, F.<br><b>Mouse / touch:</b> drag a piece to turn its layer; drag the background to look around.<br><b>Keyboard:</b> press the letter (Shift = prime).`,
+  pyra: `<b>Notation:</b> <code>U L R B</code> turn the big corner layer (tip + center + 3 edges) 120° clockwise, looking at that corner from outside. <code>u l r b</code> turn just the tip. <code>'</code> = counter-clockwise.<br>Held with green facing you and yellow on the bottom (WCA orientation).<br><b>Mouse / touch:</b> drag a piece to turn its layer (drag a tip to turn just the tip); drag the background to look around.<br><b>Keyboard:</b> U L R B (Shift = prime).`,
+  sq1: `<b>Notation (WCA):</b> <code>(x,y)</code> turns the top layer x × 30° clockwise (seen from above) and the bottom layer y × 30° clockwise (seen from below). <code>/</code> flips the right half 180°. An edge is 1 unit, a corner is 2.<br>A slice is only possible when no corner sits across the slice line. The slice runs just left of the front edge.<br><b>Mouse / touch:</b> drag the top or bottom layer sideways to turn it (a longer drag turns further); drag a piece on the right half up/down to slice. Drag the background to look around.<br><b>Keyboard:</b> <code>/</code> slice.`,
+  clock: `<b>How it works:</b> click pins to push them up (yellow = up on that side) and use the ↺ ↻ buttons on the wheels to turn. Pins that are up link the dials around them; corner dials are geared to the back.<br><b>Notation (WCA):</b> <code>UR3+</code> = only the UR pin up, turn 3 hours clockwise. <code>U</code>, <code>R</code>, <code>D</code>, <code>L</code> = the two pins on that side up, <code>ALL</code> = all up. <code>y2</code> = flip the clock over left-to-right. Extra: lowercase like <code>ul2-</code> = every pin up except UL.<br>Solved = every dial on both sides points to 12.`
+};
+const BUTTONS = {
+  cube3: {cols:6, list:"R R' R2 L L' L2 U U' U2 D D' D2 F F' F2 B B' B2 M M' E E' S S' x x' y y' z z'".split(' ')},
+  cube4: {cols:6, list:"R R' R2 L L' L2 U U' U2 D D' D2 F F' F2 B B' B2 Rw Rw' Rw2 Lw Lw' Lw2 Uw Uw' Uw2 Dw Dw' Dw2 Fw Fw' Fw2 Bw Bw' Bw2 x x' y y' z z'".split(' ')},
+  mega: {cols:4, list:"U U' F F' R R' L L' BR BR' BL BL' DR DR' DL DL' DBR DBR' DBL DBL' B B' D D' R++ R-- D++ D--".split(' ')},
+  cube2: {cols:6, list:"R R' R2 L L' L2 U U' U2 D D' D2 F F' F2 B B' B2 x x' y y' z z'".split(' ')},
+  pyra: {cols:4, list:"U L R B U' L' R' B' u l r b u' l' r' b'".split(' ')},
+  sq1: {cols:4, list:['/','(1,0)','(-1,0)','(3,0)','(-3,0)','(6,0)','(0,1)','(0,-1)','(0,3)','(0,-3)','(0,6)','(3,3)']},
+  clock: {cols:3, list:['y2','UR1+','UR1-','U1+','U1-','ALL1+','ALL1-','R1+','R1-']},
+};
+
+let puzzles = {}, cur = null, curId = null, queue = [], anim = null, history = [], tickerToks = [], tickerIdx = 0;
+let scrambled = false;
+const msPerQuarter = () => 520 - 48*(+$('#speed').value);
+
+function getPuzzle(id){
+  if (!puzzles[id]) puzzles[id] = id==='cube3' ? new Cube(3) : id==='cube2' ? new Cube(2) : id==='cube4' ? new Cube(4) : id==='mega' ? new Megaminx() : id==='pyra' ? new Pyraminx() : new Square1();
+  return puzzles[id];
+}
+function select(id){
+  queue = []; finishAnim(); curId = id;
+  document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('on', b.dataset.p===id));
+  const isClock = id==='clock';
+  renderer.domElement.style.display = isClock ? 'none' : 'block';
+  $('#clockView').style.display = isClock ? 'flex' : 'none';
+  stage.classList.toggle('clk', isClock);
+  if (cur) scene.remove(cur.root);
+  if (!isClock){ cur = getPuzzle(id); scene.add(cur.root); camera.position.set(...cur.cam); controls.target.set(0,0,0); controls.update(); resize(); } else cur = null;
+  $('#help').innerHTML = HELP[id];
+  const B = BUTTONS[id], mb = $('#moveBtns'); mb.style.gridTemplateColumns = `repeat(${B.cols},1fr)`;
+  mb.innerHTML = B.list.map(t=>`<button class="btn" data-t="${t}">${t}</button>`).join('');
+  history = []; scrambled = false; $('#scrText').textContent = '—'; ticker([],0); err('');
+  localStorage.setItem('puzzleSim.tab', id);
+}
+function err(m){ $('#err').textContent = m; }
+function banner(m, ms=1800){ const b = $('#banner'); b.textContent = m; b.style.display = 'block'; clearTimeout(banner.t); banner.t = setTimeout(()=>b.style.display='none', ms); }
+function ticker(toks, idx){ tickerToks = toks; tickerIdx = idx;
+  $('#ticker').innerHTML = toks.map((t,i)=>`<span class="${i<idx?'done':i===idx?'cur':''}">${t}</span>`).join(' '); }
+
+function parse(str){ return curId==='clock' ? (str.match(/\S+/g)||[]) : cur.parse(str); }
+function enqueue(toks, opts={}){ for (const t of toks) queue.push({t, ...opts}); if (!opts.silentTicker && toks.length>1) ticker(toks, 0); }
+
+function userMoveStarted(){
+}
+function afterMove(item){
+  if (!item.noHistory) history.push(item.t);
+  if (item.fromTicker) ticker(tickerToks, tickerIdx+1);
+  const solved = curId==='clock' ? clockSolved() : cur.solved();
+  if (item.scramble){ if (queue.length===0) scrambled = !solved; }
+  else if (scrambled && solved){ scrambled = false; banner('Solved! 🎉', 3000); }
+}
+function step(now){
+  requestAnimationFrame(step);
+  if (curId === 'clock'){
+    while (queue.length){ const it = queue.shift(); if (!it.scramble) userMoveStarted(); if (!clockMove(it.t)){ err('Unknown clock move: '+it.t); queue = []; break; } clockRender(it.t!=='y2'); afterMove(it); if (!it.instant && !it.scramble) { if (queue.length) { setTimeout(()=>{},0); } break; } }
+  } else {
+    if (!anim && queue.length){
+      const it = queue.shift(); const parts = cur.resolve(it.t);
+      if (parts.error){ err(parts.error); queue = []; banner(parts.error, 2500); }
+      else {
+        err(''); if (!it.scramble) userMoveStarted();
+        const moving = parts.map(p => ({...p, pcs: cur.pieces.filter(pc => p.filter(cur.wc(pc))).map(pc => ({pc, q0: pc.quaternion.clone()}))}));
+        const maxA = Math.max(...parts.map(p=>Math.abs(p.angle)));
+        const dur = it.instant ? 0 : it.scramble ? 55 : msPerQuarter() * Math.pow(Math.max(maxA,1e-6)/(Math.PI/2), 0.55);
+        anim = {it, moving, start: now, dur};
+      }
+    }
+    if (anim){
+      const t = anim.dur ? Math.min(1, (now - anim.start)/anim.dur) : 1, e = t<0.5 ? 2*t*t : 1-Math.pow(-2*t+2,2)/2;
+      for (const m of anim.moving){ const q = new THREE.Quaternion().setFromAxisAngle(m.axis, m.angle*e); for (const {pc,q0} of m.pcs) pc.quaternion.copy(q).multiply(q0); }
+      if (t >= 1) finishAnim();
+    }
+    controls.update(); renderer.render(scene, camera);
+  }
+}
+function finishAnim(){
+  if (!anim) return; const a = anim; anim = null;
+  for (const m of a.moving){ const q = new THREE.Quaternion().setFromAxisAngle(m.axis, m.angle); for (const {pc,q0} of m.pcs){ pc.quaternion.copy(q).multiply(q0); cur.snap(pc); } }
+  cur.onApplied(a.it.t); afterMove(a.it);
+}
+function applyInstant(toks){ // for tests/reset paths
+  for (const t of toks){ const parts = cur.resolve(t); if (parts.error) return parts.error;
+    for (const p of parts){ const q = new THREE.Quaternion().setFromAxisAngle(p.axis, p.angle); for (const pc of cur.pieces.filter(pc=>p.filter(cur.wc(pc)))){ pc.quaternion.premultiply(q); cur.snap(pc); } }
+    cur.onApplied(t); }
+  return null;
+}
+function resetPuzzle(){
+  queue = []; anim = null;
+  if (curId==='clock'){ clock.f.fill(0); clock.b.fill(0); clock.df.fill(0); clock.db.fill(0); clock.pins=[false,false,false,false]; clockRender(false); }
+  else cur.reset();
+  history = []; scrambled = false; ticker([],0);
+}
+
+/* ---------------- UI wiring ---------------- */
+document.querySelectorAll('.tab').forEach(b => b.onclick = () => select(b.dataset.p));
+$('#moveBtns').onclick = e => { const t = e.target.closest('[data-t]'); if (t) enqueue([t.dataset.t]); };
+$('#bReset').onclick = () => { resetPuzzle(); $('#scrText').textContent = '—'; };
+$('#bScr').onclick = () => {
+  resetPuzzle(); const s = curId==='clock' ? clockScramble() : cur.scramble();
+  $('#scrText').textContent = s;
+  enqueue(parse(s), {scramble:true, noHistory:true, silentTicker:true});
+};
+$('#bUndo').onclick = () => {
+  if (curId==='clock'){ const t = history.pop(); if (!t) return; // invert clock move: flip again, or same pins with opposite amount
+    if (t==='y2'||t==='x2') enqueue([t],{noHistory:true}); else if (t.startsWith('pin:')) { const q=+t.slice(4); clock.pins[q]=!clock.pins[q]; clockRender(); }
+    else if (t.startsWith('wheel:')) { const [,face,q,k] = t.split(':'); wheelTurn(face,+q,-k,true); }
+    else { const m = t.match(/^(.*\D)(\d)([+-])$/); enqueue([m[1]+m[2]+(m[3]==='+'?'-':'+')],{noHistory:true}); }
+    return; }
+  const t = history.pop(); if (t) enqueue([cur.invert(t)], {noHistory:true});
+};
+const run = () => { const toks = parse($('#algIn').value); if (!toks.length){ err('Nothing to run'); return; } enqueue(toks, {fromTicker:true}); };
+$('#bRun').onclick = run; $('#algIn').onkeydown = e => { if (e.key==='Enter') run(); };
+addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT' || e.metaKey || e.ctrlKey || e.altKey) return;
+  const k = e.key.toLowerCase(), p = e.shiftKey ? "'" : '';
+  if ((curId==='cube3' && 'rludfbmesxyz'.includes(k)) || ((curId==='cube2'||curId==='cube4') && 'rludfbxyz'.includes(k))){
+    enqueue([('xyz'.includes(k) ? k : k.toUpperCase()) + p]); e.preventDefault();
+  } else if (curId==='pyra' && 'ulrb'.includes(k)){ enqueue([k.toUpperCase()+p]); e.preventDefault(); }
+  else if (curId==='sq1' && e.key==='/'){ enqueue(['/']); e.preventDefault(); }
+});
+// clock interaction
+$('#clkF').innerHTML = clockSVG('f'); $('#clkB').innerHTML = clockSVG('b'); clockRender(false);
+function wheelTurn(face, q, k, isUndo){ // q = corner index as drawn on that face
+  if (!isUndo) userMoveStarted();
+  if (face==='f') clockTurn(q, k); else clockTurn(MPIN[q], -k);
+  clockRender(); afterMove({t:`wheel:${face}:${q}:${k}`, noHistory:!!isUndo});
+}
+$('#clockView').addEventListener('click', e => {
+  const w = e.target.closest('.wb'); if (w){ wheelTurn(w.dataset.face, +w.dataset.q, +w.dataset.k); return; }
+  const p = e.target.closest('.pin'); if (p){ const q = p.dataset.face==='f' ? +p.dataset.q : MPIN[+p.dataset.q]; clock.pins[q] = !clock.pins[q]; clockRender(); history.push('pin:'+q); }
+});
+
+
+/* ---------------- drag a piece to turn ---------------- */
+const ray = new THREE.Raycaster(), cv = renderer.domElement;
+let drag = null;
+function ndc(e){ const r = cv.getBoundingClientRect(); return new THREE.Vector2(((e.clientX-r.left)/r.width)*2-1, -((e.clientY-r.top)/r.height)*2+1); }
+function toScreen(v){ const r = cv.getBoundingClientRect(), q = v.clone().project(camera); return new THREE.Vector2(q.x*r.width/2, -q.y*r.height/2); }
+function screenVel(p, axis, sign){ // screen direction a point on the grabbed face moves for a small turn about axis
+  const v = new THREE.Vector3().crossVectors(axis, p);
+  if (drag) v.addScaledVector(drag.normal, -v.dot(drag.normal)); // keep the motion in the grabbed face's plane
+  v.multiplyScalar(sign*0.05);
+  return toScreen(p.clone().add(v)).sub(toScreen(p));
+}
+const activePtrs = new Set();
+cv.addEventListener('pointerdown', e => {
+  activePtrs.add(e.pointerId);
+  if (drag && activePtrs.size > 1){ drag = null; controls.enabled = true; return; } // second finger: let pinch/rotate through
+  if (!cur || e.button !== 0 || activePtrs.size > 1) return;
+  ray.setFromCamera(ndc(e), camera);
+  const hit = ray.intersectObjects(cur.pieces, true)[0]; if (!hit) return;
+  let piece = hit.object; while (piece.parent !== cur.root) piece = piece.parent;
+  const normal = hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
+  drag = {piece, point: hit.point.clone(), normal, x: e.clientX, y: e.clientY, done: false, id: e.pointerId};
+  controls.enabled = false; cv.setPointerCapture(e.pointerId);
+}, true);
+cv.addEventListener('pointermove', e => {
+  if (!drag || drag.done || curId === 'sq1' || e.pointerId !== drag.id) return;
+  const d = new THREE.Vector2(e.clientX-drag.x, e.clientY-drag.y);
+  if (d.length() < 14) return;
+  drag.done = true; d.normalize();
+  const toks = curId==='cube3' ? 'R L U D F B M E S'.split(' ') : curId==='cube2' ? 'R L U D F B'.split(' ') : curId==='cube4' ? 'R L U D F B Rw Lw Uw Dw Fw Bw'.split(' ') : curId==='mega' ? cur.names.slice()
+    : (drag.piece.userData.center.length() > 0.55*cur.R ? 'u l r b' : 'U L R B').split(' ');
+  const c = cur.wc(drag.piece); let best = null;
+  for (const t of toks){
+    const [part] = cur.resolve(t);
+    if (!part.filter(c) || Math.abs(part.axis.dot(drag.normal)) > 0.9) continue;
+    const sv = screenVel(drag.point, part.axis, Math.sign(part.angle)); if (sv.length() < 1e-6) continue;
+    const score = sv.normalize().dot(d);
+    if (!best || Math.abs(score) > Math.abs(best.score)) best = {t, score};
+  }
+  if (best && Math.abs(best.score) > 0.3) enqueue([best.score > 0 ? best.t : cur.invert(best.t)]);
+});
+function endDrag(e){
+  activePtrs.delete(e.pointerId);
+  if (!drag) return;
+  if (curId === 'sq1' && !drag.done){
+    const d = new THREE.Vector2(e.clientX-drag.x, e.clientY-drag.y), len = d.length();
+    if (len >= 14){
+      const c = cur.wc(drag.piece), p = drag.point, n = cur.n, Y = new THREE.Vector3(0,1,0);
+      const opts = [];
+      if (c.y > 0.4) opts.push({kind:'top', sv: screenVel(p, Y, -1)});      // (1,0) direction
+      if (c.y < -0.4) opts.push({kind:'bot', sv: screenVel(p, Y, 1)});      // (0,1) direction
+      if (c.dot(n) > 0.05 && Math.abs(drag.normal.y) < 0.9) opts.push({kind:'slash', sv: screenVel(p, n, 1)});
+      let best = null; d.normalize();
+      for (const o of opts){ if (o.sv.length() < 1e-6) continue; o.score = o.sv.clone().normalize().dot(d); if (!best || Math.abs(o.score) > Math.abs(best.score)) best = o; }
+      if (best && Math.abs(best.score) > 0.3){
+        if (best.kind === 'slash') enqueue(['/']);
+        else { const k = Math.sign(best.score) * Math.min(6, Math.max(1, Math.round(len/45)));
+               enqueue([best.kind==='top' ? `(${k},0)` : `(0,${k})`]); }
+      }
+    }
+  }
+  drag = null; controls.enabled = true;
+}
+cv.addEventListener('pointerup', endDrag); cv.addEventListener('pointercancel', endDrag);
+
+// test hooks (used for verification; harmless)
+window.__sim = { select, applyInstant, camera, cv: renderer.domElement, get cur(){return cur;}, clock, clockMove, clockSolved, sq1Apply, SQ1_SOLVED };
+
+select(localStorage.getItem('puzzleSim.tab') || 'cube3');
+requestAnimationFrame(step);
+</script>
+</body>
+</html>
